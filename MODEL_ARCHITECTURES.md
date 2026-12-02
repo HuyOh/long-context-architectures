@@ -42,7 +42,7 @@ Kimi 团队后续在 K3 报告表 1 中把 K2 列为 1 层 MTP。公开的 K2-Ba
 
 | 检查点 | 主干层序 | 远程预算与配套结构 | 一手来源 |
 | --- | --- | --- | --- |
-| DeepSeek-V4-Flash | 43 层。先 2 层纯 SWA，随后 CSA、HCA 交替。共 2 SWA、21 CSA、20 HCA。 | CSA 每 4 个位置生成一条压缩 KV，至多选 512 条。HCA 每 128 个位置生成一条并遍历可见条目。二者另读 128-token 局部原文。284B 总参数、13B 激活，MoE + MTP。 | [V4 报告 §2.3、§4.2.1](https://arxiv.org/html/2606.19348) · [配置](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash/blob/60d8d70770c6776ff598c94bb586a859a38244f1/config.json) |
+| DeepSeek-V4-Flash | 43 层。先 2 层纯 SWA，随后 CSA、HCA 交替。共 2 SWA、21 CSA、20 HCA。配置值 `0` 只启用 128-token 滑窗。数组末尾的 `0` 属于额外的 MTP 层。[数组与源码对照](notes/DeepSeek-V4.md) | CSA 每 4 个位置生成一条压缩 KV，至多选 512 条。HCA 每 128 个位置生成一条并遍历可见条目。二者另读 128-token 局部原文。284B 总参数、13B 激活，MoE + MTP。 | [V4 报告 §2.3、§4.2.1](https://arxiv.org/html/2606.19348) · [配置](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash/blob/60d8d70770c6776ff598c94bb586a859a38244f1/config.json) |
 | DeepSeek-V4-Pro | 61 层。先 2 层 HCA，随后 CSA、HCA 交替。共 30 CSA、31 HCA。 | CSA 的 top-k 提高到 1,024 个压缩条目，压缩速率和局部窗口与 Flash 相同。1.6T 总参数、49B 激活，MoE + MTP。 | [V4 报告 §2.3、§4.2.1](https://arxiv.org/html/2606.19348) · [配置](https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro/blob/b5968e9190ef611bbf34a7229255be88a0e937c1/config.json) |
 
 对比 V3.2 和 V4 时，可以拿同一个远程 token 做检验。V3.2 的索引器能选中这个位置并交付它自己的潜在 KV。在 V4 中，该位置移出近期原文窗口后，即使 CSA 命中相应条目，读回来的也是包含相邻位置的压缩表示。两种模型的 top-k 对应不同的缓存单位。[V3.2](https://arxiv.org/html/2512.02556) · [V4](https://arxiv.org/html/2606.19348)
