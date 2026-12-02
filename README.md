@@ -1,32 +1,65 @@
-# 资料整理 · 长上下文语言模型的 Attention
+# 长上下文语言模型的 Attention
 
-一个新 token 要用到十万步以前的信息时，模型把那段历史存成什么？当前 query 能直接读到哪些位置？这份 survey 从这两个问题出发，先读五种基础机制，再读五篇分别涉及潜在 KV、Summary、按 token 选路、按块选路和混合架构的工作。
+假设第 137 个 token 是一个人名。到了第 10 万个位置，当前层还能单独给第 137 个位置打分吗？沿这个问题，可以从 MHA 读出两条优化路线。一条**压缩推理解码要保存的历史**，另一条**保留逐位置历史，为每个 query 稀疏地读取原文**。同一个模型可以在一层里组合两种方法，也可以让不同的层承担不同工作。
 
-前两组文献取自 KSA v2 第 4 节。原文先用 MHA 建立基线，再按 §4.1 Memory Compression、§4.2 Sparse Attention、§4.3 Hybrid Architectures 展开。第三组围绕 Loop Transformer，研究同一组层执行多轮时怎样分配计算和保存历史。每篇笔记附原始来源。[KSA v2 原文](https://arxiv.org/html/2610.18654v3#S4) · [通用笔记模板](notes/template.md)
+[社区模型架构对照](MODEL_ARCHITECTURES.md) 按检查点列出 attention 层序、窗口、主层数和 FFN。本文的文献从 KSA v2 的相关工作出发，按缓存与读出机制选取代表作。逐篇笔记沿用「值得记住的」「对我有什么用」两个问题。[KSA v2 §4](https://arxiv.org/html/2610.18654v3#S4) · [笔记模板](notes/template.md)
 
-## 资料清单
+## 起点 · 全因果 MHA
 
-### 五种基础机制
+原始 Transformer 为每个头分别学习 Q、K、V 投影。在自回归解码器的 **Full MHA** 中，每个历史位置有自己的 KV，每个 query 头都在整个因果前缀上计算 softmax。下文所说的「精准查询某个位置」指**主注意力能单独给该原始位置分配权重**。它描述读取粒度，检索是否成功还取决于表示质量，以及稀疏方法是否选中了目标。[Attention Is All You Need，§3.2](https://arxiv.org/abs/1706.03762) · [MHA 笔记](notes/MHA.md)
 
-| 资料名称（附链接） | 类型 | 为什么值得留 | 笔记（可选） |
+## 方向一 · 压缩 KV cache
+
+### 每个位置存得更窄，仍可逐位置查询
+
+| 方法与原文 | 一个位置留下什么 | 远处还能读到什么 | 笔记 |
 | --- | --- | --- | --- |
-| 多头注意力（MHA） · [Attention Is All You Need](https://arxiv.org/abs/1706.03762)（2017） | 论文 | 给每个头独立的 Q、K、V 投影。在因果全注意力中，每个头都可以对整个前缀重新分配权重。 | [MHA](notes/MHA.md) |
-| 多查询注意力（MQA） · [Fast Transformer Decoding](https://arxiv.org/abs/1911.02150)（2019） | 论文 | 保留多个 query 头，所有头共用一组 K/V。它把逐 token 解码时反复从显存读取历史 KV 的成本单独揭示出来。 | [MQA](notes/MQA.md) |
-| 分组查询注意力（GQA） · [Training Generalized Multi-Query Transformer Models](https://aclanthology.org/2023.emnlp-main.298/)（2023） | 论文 | 一组 query 头共享一个 KV 头。KV 头数成为可调参数，论文还给出了从已有 MHA 权重转换、续训的办法。 | [GQA](notes/GQA.md) |
-| 核线性注意力（Linear Attention） · [Transformers are RNNs](https://proceedings.mlr.press/v119/katharopoulos20a.html)（2020） | 论文 | 把历史键值累加到固定大小的状态中。上下文越长，状态仍然一样大，但未来查询只能从聚合结果中取信息。 | [Linear Attention](notes/Linear-Attention.md) |
-| 滑动窗口注意力（SWA） · [Mistral 7B](https://arxiv.org/abs/2310.06825)（2023） | 技术报告 | 以因果解码器为例，每层只直接读最近的窗口，窗口内仍做 softmax。Mistral 同时使用 GQA，展示了窗口长度和 KV 头数可以独立选择。 | [SWA](notes/SWA.md) |
+| MQA · [Fast Transformer Decoding](https://arxiv.org/abs/1911.02150) | 所有 query 头共享一组 K/V | 配合 Full 时，每个头仍可给任意历史位置分配自己的权重。 | [MQA](notes/MQA.md) |
+| GQA · [Grouped-Query Attention](https://aclanthology.org/2023.emnlp-main.298/) | 每组 query 头共享一组 K/V，组数决定缓存宽度 | 配合 Full 时保留全部位置。也能与滑窗或稀疏掩码组合。 | [GQA](notes/GQA.md) |
+| MLA · [DeepSeek-V2](https://arxiv.org/abs/2405.04434) | 每个位置留下低维 KV 潜向量。DeepSeek-V2 另存解耦的位置键 | 位置索引完整保留。低秩表示会约束内容表达，Full MLA 仍能逐位置打分。 | [MLA](notes/MLA.md) |
 
-### 五篇代表性扩展
+**缓存宽度和可访问的历史长度可以分别计算。** 假设单序列、单层、131,072 个位置、32 个 query 头、每头 128 维，K/V 均为 BF16。按两个张量的有效数据量计算，MHA 的 32 个 KV 头占 2 GiB，GQA 的 8 个占 512 MiB，MQA 的 1 个占 64 MiB。三者都能对整个前缀做注意力。若在同一组 GQA 参数上加入 4,096 个位置的滑窗，窗口填满后的 KV 只占 16 MiB，此时单层能直接看到的历史也缩短了。[GQA 原文](https://aclanthology.org/2023.emnlp-main.298/) · [Mistral 7B 的滚动缓存](https://arxiv.org/html/2310.06825)
 
-| 资料名称（附链接） | 类型 | 为什么值得留 | 笔记（可选） |
+### 减少历史条目，远处原文的可读粒度随之改变
+
+| 方法与原文 | 保存的历史 | 单层怎样访问远处 | 笔记 |
 | --- | --- | --- | --- |
-| MLA · [DeepSeek-V2](https://arxiv.org/abs/2405.04434)（2024） | 技术报告 | 每个历史位置保存一个低维 KV 潜向量和一份位置键。对照 GQA，可以区分“共享 KV 头”和“压缩每个位置的表示”。 | [MLA](notes/MLA.md) |
-| KSA · [Kwai Summary Attention Technical Report](https://arxiv.org/abs/2604.24432)（2026） | 技术报告 | 近处读原文，远处读每个文本块的 Summary。它给出了介于纯滑窗和单个递推状态之间的选择，远处各块仍能被分别寻址。 | [KSA](notes/KSA.md) |
-| DSA · [DeepSeek-V3.2](https://arxiv.org/abs/2512.02556)（2025） | 技术报告 | Lightning Indexer 为历史 token 打分，主注意力只读本次选中的位置。很适合拆开分析“给多少候选打分”和“最后读多少 KV”。 | [DSA](notes/DSA.md) |
-| NSA · [Native Sparse Attention](https://aclanthology.org/2025.acl-long.1126/)（2025） | 论文 | 用压缩表示估计哪些原文块值得精读，同时保留压缩、选中原文和滑窗三个注意力分支。可和 DSA 的逐 token 路由对读。 | [NSA](notes/NSA.md) |
-| Kimi Linear · [An Expressive, Efficient Attention Architecture](https://arxiv.org/abs/2510.26692)（2025） | 技术报告 | 每三层 Kimi Delta Attention 搭配一层全局 MLA。它给出了一个具体的混合模型，可以逐层追踪哪些历史被写进状态，哪些仍能按位置读取。 | [Kimi Linear](notes/Kimi-Linear.md) |
+| SWA · [Mistral 7B](https://arxiv.org/abs/2310.06825) | 长度为 $W$ 的原文滑窗，滚动覆盖旧 KV | 窗口内逐位置可读。窗口外的信息可由较低层经中间 token 间接传来。 | [SWA](notes/SWA.md) |
+| 核线性注意力 · [Transformers are RNNs](https://proceedings.mlr.press/v119/katharopoulos20a.html) | 将整个前缀的键值关联累加到固定维度状态，并保存归一化项 | query 从聚合状态读出关联，远处每个位置没有独立的主 KV 条目。 | [Linear Attention](notes/Linear-Attention.md) |
+| Gated DeltaNet（GDN） · [Gated Delta Networks](https://arxiv.org/abs/2412.06464) | 在固定大小的状态上引入按头遗忘与 delta 写入 | 能有选择地改写键值关联。当前 query 仍从状态读取。 | [GDN](notes/Gated-DeltaNet.md) |
+| Kimi Delta Attention（KDA） · [Kimi Linear](https://arxiv.org/abs/2510.26692) | 将 GDN 的遗忘门细化到特征维度 | 不同特征可以保留不同时间尺度的历史，全模型另设 Full MLA 层逐位置查询。 | [KDA](notes/Kimi-Linear.md) |
+| KSA · [Kwai Summary Attention](https://arxiv.org/abs/2604.24432) | 局部原文 + 每块一个跨层更新的 Summary | 可以区分远处不同块，块内原文已汇入同一条目。 | [KSA](notes/KSA.md) |
+| C-KSA · [KSA v2 §2.1](https://arxiv.org/html/2610.18654v3) | 局部原文 + 边界 Summary + 若干 Summary 汇成的本层 Meta KV | 完整远程组可逐 Meta 查询，主缓存进一步减少。 | [C-KSA](notes/C-KSA.md) |
+| CSA · [DeepSeek-V4 §2.3.1](https://arxiv.org/html/2606.19348) | 局部原文 + 序列压缩后的条目，远程每 4 个位置产出一条 | 索引器筛选压缩条目，主注意力直接读取选中条目的压缩 KV。 | [CSA 与 HCA](notes/DeepSeek-V4.md) |
+| HCA · [DeepSeek-V4 §2.3.2](https://arxiv.org/html/2606.19348) | 局部原文 + 更高倍率的压缩条目，远程每 128 个位置产出一条 | 主注意力可遍历全部因果可见的压缩条目，远处原文仍以聚合形式参与。 | [CSA 与 HCA](notes/DeepSeek-V4.md) |
 
-### Loop Transformer 与深度循环
+固定头数与维度，令 $T$ 为历史长度。滑窗层最多保留 $W$ 个原文位置。递推层的状态大小与 $T$ 无关。按固定倍率 $r$ 汇聚序列的方法仍要保留约 $T/r$ 个远程条目，另计局部窗口和边界。跨位置汇聚既改变缓存增长的斜率，也改变未来 query 能读到的最小单位。[Linear Attention](https://proceedings.mlr.press/v119/katharopoulos20a.html) · [Mistral 7B](https://arxiv.org/abs/2310.06825) · [KSA v2 缓存分析](https://arxiv.org/html/2610.18654v3) · [DeepSeek-V4](https://arxiv.org/html/2606.19348)
+
+## 方向二 · 保留逐位置 KV，稀疏读取原文
+
+稀疏层为今后的 query 保留远处原文位置的可寻址表示。对某一次 query，只有进入候选并最终选中的原文 token 才在远程主注意力中分别获得权重。块级索引可以更省，当块内只有一个 token 有用时，读入整块也会占用预算。[DSA](https://arxiv.org/html/2512.02556) · [QSA](https://arxiv.org/html/2608.30320) · [S-KSA](https://arxiv.org/html/2610.18654v3)
+
+| 方法与原文 | 索引器给谁打分 | 选中以后主注意力读什么 | 笔记 |
+| --- | --- | --- | --- |
+| DSA · [DeepSeek-V3.2](https://arxiv.org/html/2512.02556) | Lightning Indexer 给每个历史 token 打分 | 选中 token 的逐位置 MLA 表示。每个远程名额可以独立分给一个位置。 | [DSA](notes/DSA.md) |
+| QSA · [Qwen3.8-Next](https://arxiv.org/html/2608.30320) | 对辅助 index key 做块内平均，按 micro-block 评分 | 展开选中的块，读取其中各 token 的主 KV。末尾未完整块也可见。 | [QSA](notes/QSA.md) |
+| S-KSA · [KSA v2 §2.2](https://arxiv.org/html/2610.18654v3) | 用 Summary 作查询池化块内辅助表示，再由 Lightning Indexer 选块 | 展开选中的原文块，远程预算内保留固定 sink，再与局部原文一同做主注意力。 | [S-KSA](notes/S-KSA.md) |
+| NSA · [Native Sparse Attention](https://aclanthology.org/2025.acl-long.1126/) | 用压缩分支的注意力分数估计原文块的重要性 | 选择分支读原文块。另外两个分支分别读压缩表示和滑窗，三个输出经门控合并。 | [NSA](notes/NSA.md) |
+
+读复杂度时要标出量的是哪一步。设历史长度为 $T$、块长为 $b$、远程原文预算为 $K$。DSA 的每个 query 给约 $T$ 个 token 打索引分，QSA 和 S-KSA 的每个 query 给约 $T/b$ 个块打分。主注意力只对选中的远程原文和方法规定的局部位置计算权重。在实现保留逐位置候选 KV 时，单层历史存储仍随 $T$ 增长。上面的 $K$ 是原文 token 数，DeepSeek-V4 的 CSA 则以压缩条目计预算。[DSA §2.1](https://arxiv.org/html/2512.02556) · [QSA 图 3](https://arxiv.org/html/2608.30320) · [KSA v2 §2.2](https://arxiv.org/html/2610.18654v3) · [DeepSeek-V4 §2.3](https://arxiv.org/html/2606.19348)
+
+## 整网 · 高效层怎样与全局层配合
+
+| 高效层 | 提供远程读取的层 | 代表性布局 |
+| --- | --- | --- |
+| 近期原文滑窗 | Full GQA，遍历全部历史位置 | gpt-oss 交替 1∶1，Step-3.5-Flash 的主体周期为 3∶1，MiMo-V2-Flash 为 5∶1 且首层用全局。[gpt-oss](https://deploymentsafety.openai.com/gpt-oss/architecture) · [Step](https://arxiv.org/html/2602.10604) · [MiMo](https://arxiv.org/html/2601.02780) |
+| 固定大小递推状态 | Full GQA 或 Full MLA | MiniMax-Text-01 用 7 层 Lightning Attention 配 1 层 Full GQA。Qwen3.5 用 3 层 GDN 配 1 层 Full GQA。Kimi Linear 用 3 层 KDA 配 1 层 Full MLA。[MiniMax-01](https://arxiv.org/html/2501.08313) · [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-397B-A17B) · [Kimi Linear](https://arxiv.org/html/2510.26692) |
+| 递推状态或 Summary | 稀疏读取被选中的远处原文 | Qwen3.8-Flash-Next 在续训时把 GDN + Full 里的 Full 换成 QSA。KSA v2 将 Hybrid KSA 的 3 KSA + 1 Full 改为 3 C-KSA + 1 S-KSA。[Qwen3.8-Next](https://arxiv.org/html/2608.30320) · [KSA v2](https://arxiv.org/html/2610.18654v3) |
+| 轻度压缩 + 稀疏选压缩条目 | 高倍率压缩，遍历远程压缩条目 | DeepSeek-V4 在主干交错安排 CSA 与 HCA，两者都另有近期原文窗口。这种 hybrid 的远程主 KV 在两类层中都经过序列压缩。[DeepSeek-V4](https://arxiv.org/html/2606.19348) |
+
+同一块历史在不同层有独立的缓存。计算整网开销时，把各层的「历史条目数 × 每条字节数」相加，再计入递推状态和辅助索引。即使只有四分之一的层保留 Full 或逐位置稀疏候选，这部分缓存仍会随上下文增长。模型采用哪种 FFN（Dense 或 MoE）可以单独查。[模型层序与检查点对照](MODEL_ARCHITECTURES.md) · [KSA v2 的缓存分析](https://arxiv.org/html/2610.18654v3)
+
+## 专题 · Loop Transformer 与深度循环
 
 同一组 Transformer 层可以对一个 token 的隐藏表示执行多轮计算，再输出下一个 token。设前段有 $P$ 层，共享中段有 $B$ 层，后段有 $C$ 层。中段执行 $R$ 轮时，有 $P+B+C$ 个不同的层，每个 token 实际经过 $P+RB+C$ 次层计算。各轮是否写入独立的 KV，以及不同 token 是否执行相同的轮数，是两个可以单独选择的设计。[Universal Transformers](https://arxiv.org/abs/1807.03819) · [How to Loop Your Transformer](https://arxiv.org/abs/2610.40325)
 
@@ -40,13 +73,5 @@
 | [Looped Latent Attention](https://arxiv.org/abs/2607.15456)（2026） | 预印本 | 固定历史位置、层和头，沿循环轮次压缩 K/V。作者在同一张 H200 上分别测了能容纳的批量和解码吞吐。 | [跨轮 KV 压缩](notes/Looped-Latent-Attention.md) |
 | [Inkling 2 Mini](https://thinkingmachines.ai/news/inkling-2-mini/)（2026-11-20） | 团队技术文章 | 主模型将中间 12 层执行三轮，每轮保留自己的缓存。另有专门训练的可变轮数版本，可以用同一套权重研究增加轮数的效果。 | [Inkling 2 Mini](notes/Inkling-2-Mini.md) |
 | [GLM-5.4](https://z.ai/blog/glm-5.4?lang=en)（2026-11-23） | 团队技术文章 | 将已有模型的中间 28 层执行两轮。第二轮直接复用第一轮选中的稀疏 KV 和索引，同时为最近的 token 保留本轮表示。 | [GLM-5.4](notes/GLM-5.4.md) |
-
-## 主题小结
-
-**缓存宽度和可访问的历史长度可以分别计算。** 假设单序列、单层、131,072 个位置、32 个 query 头、每头 128 维，K/V 均为 BF16。按两个张量的有效数据量计算，MHA 的 32 个 KV 头占 2 GiB，GQA 的 8 个占 512 MiB，MQA 的 1 个占 64 MiB。三者都能对整个前缀做注意力。若在同一组 GQA 参数上加入 4,096 个位置的滑窗，窗口填满后的 KV 只占 16 MiB，此时单层能直接看到的历史也缩短了。[GQA 原文](https://aclanthology.org/2023.emnlp-main.298/) · [Mistral 7B 的滚动缓存](https://arxiv.org/html/2310.06825)
-
-**同一个远处的人名，在三类机制里有三种去向。** 在 SWA 中，人名离开当前层的窗口后，窗口内的 token 仍可能携带较低层从该人名传来的信息。在核线性注意力中，人名的贡献进入持续更新的状态。在 KSA 层中，当前 query 可以直接给包含该人名的那一块 Summary 分配权重，能找回多少细节取决于 Summary 学到了什么。三者应分别考察跨层传递、状态容量和块内信息保真度。[Mistral 7B](https://arxiv.org/abs/2310.06825) · [Linear Attention](https://proceedings.mlr.press/v119/katharopoulos20a.html) · [KSA](https://arxiv.org/abs/2604.24432)
-
-**选路的粒度会改变同一读取预算下的结果。** KSA v2 表 8(b) 在同一 1.9B C-KSA 骨干上比较路由，远程预算为 4,096 个 token（含 8 个 sink），另保留 1,024 个局部 token。DSA 逐 token 选路的 128K RULER 为 65.37，S-KSA 按 4-token 块选路为 65.01，块长增到 8 时为 57.62。这组结果展示了候选数与检索质量的取舍。表中测量的是质量，实际推理时间见报告 §3.6。[KSA v2 表 8(b) 与推理评测](https://arxiv.org/html/2610.18654v3)
 
 **同一组权重执行第二轮时，历史 token 可以有两份不同的 KV。** 第 $r$ 轮的键由该轮隐藏表示计算，输入变了，即使键投影矩阵相同，输出也可能变化。Inkling 2 Mini 的主模型让第二轮读历史 token 的第二轮 KV。GLM-5.4 让第二轮沿用第一轮选中的稀疏历史，同时从自己的滑窗读取更新后的近邻。比较深度循环与长上下文稀疏注意力时，除了记每层读多少个 token，还要记这些 token 的 KV 来自哪一轮。[Inkling 的缓存实现](https://vllm.ai/blog/2026-11-20-inkling2-mini) · [GLM-5.4 架构说明](https://z.ai/blog/glm-5.4?lang=en)
