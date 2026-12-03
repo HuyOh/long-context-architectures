@@ -137,4 +137,4 @@ CSA2 · Reindex 层复用 KV 后重新选位置，Reuse 层连入选位置也沿
 
 ## 组会资料
 
-[长版 PPT](talks/long-context-attention-seminar-extended.pptx) · [长版 PDF](talks/long-context-attention-seminar-extended.pdf) · [30 分钟版 PPT](talks/long-context-attention-2026-12-03.pptx) · [30 分钟版 PDF](talks/long-context-attention-2026-12-03.pdf) · [Loop Transformer 中文延伸阅读](https://mp.weixin.qq.com/s/dRDwXf_awho-CKH4EHkvtQ)
+组会分享后续统一在这份 PowerPoint 中修改。[PPTX 编辑稿](talks/long-context-attention-seminar-extended.pptx) · [PDF 预览](talks/long-context-attention-seminar-extended.pdf) · [Loop Transformer 中文延伸阅读](https://mp.weixin.qq.com/s/dRDwXf_awho-CKH4EHkvtQ)
