@@ -39,7 +39,19 @@
 
 固定头数与维度，令 $T$ 为历史长度。滑窗层最多保留 $W$ 个原文位置。递推层的状态大小与 $T$ 无关。按固定倍率 $r$ 汇聚序列的方法仍要保留约 $T/r$ 个远程条目，另计局部窗口和边界。跨位置汇聚既改变缓存增长的斜率，也改变未来 query 能读到的最小单位。[Linear Attention](https://proceedings.mlr.press/v119/katharopoulos20a.html) · [Mistral 7B](https://arxiv.org/abs/2310.06825) · [KSA v2 缓存分析](https://arxiv.org/html/2610.18654v3) · [DeepSeek-V4](https://arxiv.org/html/2606.19348)
 
-**压缩会怎样影响召回？** 在固定头数与状态维度时，递归层每步的历史工作和状态开销可有界，但整段 prefill 要处理 $T$ 个 token。固定宽度 $W$ 的滑窗对应 $O(W)$ 的单步和 $O(TW)$ 的 prefill。每 $r$ 个位置合一则仍有约 $T/r$ 个历史条目。Wang 等的 1.3B 召回试验中，GatedDeltaNet 得分随纯线性、6∶1、3∶1 分别为 0.356、0.425、0.436。该研究的上下文为 4,096。另一项受控工作发现压缩步长会产生与源位置相关的稳定弱点。两种实验分别照见平均召回和最差位置。[混合线性原表](https://arxiv.org/pdf/2507.06457v2#page=15) · [位置相位对照](https://arxiv.org/pdf/2609.36322#page=5)
+**压缩会怎样影响召回？** 在固定头数与状态维度时，递归层每步的历史工作和状态开销可有界，但整段 prefill 要处理 $T$ 个 token。固定宽度 $W$ 的滑窗对应 $O(W)$ 的单步和 $O(TW)$ 的 prefill。每 $r$ 个位置合一则仍有约 $T/r$ 个历史条目。分块压缩还有位置效应。同样的证据落在压缩步长的不同余数位置，检索准确率就可能不同。[位置相位对照](https://arxiv.org/pdf/2609.36322#page=5)
+
+### 哪些实验能解释混合层的远程召回？
+
+先看从头训练的架构对照，再看已训练模型中的干预。下表每一行都在论文自己的训练和评测设置内比较。
+
+| 证据 | 比较的条件 | 可以从中读出什么 |
+| --- | --- | --- |
+| [KSA v1 纯层消融](notes/KSA.md) | 1.9B 从头训练，纯 KSA、3∶1 混合、纯 Full | 128K RULER 分别为 39.29、65.35、48.75。纯 KSA 和混合版的 MMLU 同为 46.83。差距集中在哪类任务，可以直接对照原表。 |
+| [Wang 等的混合线性对照](https://arxiv.org/pdf/2507.06457v2#page=15) | 1.3B、4K，改变 GDN 与 Full 的层数比 | 纯 GDN、6∶1、3∶1 的召回得分依次为 0.356、0.425、0.436。 |
+| [Qiao 等的层级干预](notes/Rethinking-Efficient-Attention.md) | 在训练好的混合模型里，分别限制 Full 或高效层访问远处信息 | 限制 Full 时，长文关键 token 的预测明显变差。逐层探针还能定位哪些层增加了答案信息。 |
+| [SWAX 的窗口对照](notes/Short-Window-Attention.md) | 纯 SWA、纯 xLSTM 与 SWA + xLSTM，并改变 SWAX 的局部窗口 | 两种高效层配合也能改善长程召回。保留多少远程信息、能否逐位置直接读取，是两个问题。 |
+| [Jelassi 等的复制任务](notes/Repeat-After-Me.md) | 从随机字符串逐字复制，比较固定容量状态与可访问历史位置的模型 | 将固定状态下的精确复制界限，与按块缓存随序列增长的架构区分开。 |
 
 ## 方向二 · 保留逐位置 KV，稀疏读取原文
 
@@ -83,6 +95,8 @@ DeepSeek-V4.1-Flash 的 CSA2 把主 KV、索引 K 和 top-k 的生成与复用�
 
 | 资料名称（附链接） | 类型 | 为什么值得留 | 笔记（可选） |
 | --- | --- | --- | --- |
+| [Looped Transformers · Thinking twice with the same weights](https://huggingface.co/spaces/dlouapre/looped-transformers) | 作者交互实验 | 先猜多跑几轮对追指针链和记随机事实的影响，再看两组分别训练的模型。笔记按研究问题索引文章引用的七篇论文。 | [图解与论文导读](notes/Looped-Transformers-Louapre.md) |
+| [Reasoning with Latent Thoughts](https://arxiv.org/abs/2502.17416)（2025） | 论文 | 比较浅模型、共享权重多轮模型、等执行深度的独立层模型，区分增加参数和增加执行步骤的作用。 | [多跳与循环深度](notes/Reasoning-with-Latent-Thoughts.md) |
 | [Universal Transformers](https://arxiv.org/abs/1807.03819)（2018 首发，ICLR 2019） | 论文 | 从最简单的情形读起。同一组自注意力与状态更新参数反复作用于各位置，作者还让不同位置学习何时停止更新。 | [Universal Transformer](notes/Universal-Transformer.md) |
 | [How to Loop Your Transformer](https://arxiv.org/abs/2610.40325)（2026） | 预印本 | 在同一系列稠密模型中比较循环整栈和只循环中段。固定参数量与固定训练 FLOPs 得到的最优取舍不同。 | [循环位置与预算](notes/How-to-Loop-Your-Transformer.md) |
 | Huginn · [Scaling up Test-Time Compute with Latent Reasoning](https://proceedings.neurips.cc/paper_files/paper/2025/hash/3b01972cf31e6fa0fe29e4b8b5c2a0a1-Abstract-Conference.html)（2025） | 论文 | 训练时抽取循环轮数，推理时可以给同一个模型增加深度。数学题和常识题能从额外轮数中得到多大收益，可以直接对照。 | [Huginn](notes/Huginn.md) |
