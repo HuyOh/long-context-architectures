@@ -4,7 +4,7 @@
 
 [社区模型架构对照](MODEL_ARCHITECTURES.md) 按检查点列出 attention 层序、窗口、主层数和 FFN。本文的文献从 KSA v2 的相关工作出发，按缓存与读出机制选取代表作。逐篇笔记沿用「值得记住的」「对我有什么用」两个问题。[KSA v2 §4](https://arxiv.org/html/2610.18654v3#S4) · [笔记模板](notes/template.md)
 
-实验室分享约 20 分钟，逐页讲稿见 PowerPoint 的演讲者备注。[下载组会 PPT](talks/long-context-attention-2026-12-03.pptx)
+实验室分享按 30 分钟安排，含 17 页主讲、2 页备查。逐页时间和讲稿见 PowerPoint 的演讲者备注。[下载组会 PPT](talks/long-context-attention-2026-12-03.pptx)
 
 ## 起点 · 全因果 MHA
 
