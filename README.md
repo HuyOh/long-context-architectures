@@ -4,7 +4,7 @@
 
 [社区模型架构对照](MODEL_ARCHITECTURES.md) 按检查点列出 attention 层序、窗口、主层数和 FFN。本文的文献从 KSA v2 的相关工作出发，按缓存与读出机制选取代表作。逐篇笔记沿用「值得记住的」「对我有什么用」两个问题。[KSA v2 §4](https://arxiv.org/html/2610.18654v3#S4) · [笔记模板](notes/template.md)
 
-实验室分享按 30 分钟安排，含 21 页主讲、2 页备查。第 14–18 页用 7 分 30 秒精读 *Periodic Weak Spots*，从 FP8 补全案例讲到 DeepSeek 的 128K 检索，再看不同压缩步长的受控实验与逐层干预。13 页主讲配有原图，PowerPoint 演讲者备注给出读图顺序和逐页时间。[下载图文版 PPT](talks/long-context-attention-2026-12-03.pptx) · [预览 PDF](talks/long-context-attention-2026-12-03.pdf) · [论文第 5 页图 3](https://arxiv.org/pdf/2609.36322#page=5)
+实验室分享共 30 分钟，含 23 页主讲和 4 页备查。第 11–15 页用 6 分 30 秒讲 Loop Transformer 的层序、跨轮 KV 和可变轮数实测。第 16–20 页用 7 分 30 秒精读 *Periodic Weak Spots*。两道完整算例放在备查页，逐页时间与讲稿见 PowerPoint 演讲者备注。[下载图文版 PPT](talks/long-context-attention-2026-12-03.pptx) · [预览 PDF](talks/long-context-attention-2026-12-03.pdf) · [位置相位论文第 5 页](https://arxiv.org/pdf/2609.36322#page=5)
 
 ## 起点 · 全因果 MHA
 
@@ -77,3 +77,5 @@
 | [GLM-5.4](https://z.ai/blog/glm-5.4?lang=en)（2026-11-23） | 团队技术文章 | 将已有模型的中间 28 层执行两轮。第二轮直接复用第一轮选中的稀疏 KV 和索引，同时为最近的 token 保留本轮表示。 | [GLM-5.4](notes/GLM-5.4.md) |
 
 **同一组权重执行第二轮时，历史 token 可以有两份不同的 KV。** 第 $r$ 轮的键由该轮隐藏表示计算，输入变了，即使键投影矩阵相同，输出也可能变化。Inkling 2 Mini 的主模型让第二轮读历史 token 的第二轮 KV。GLM-5.4 让第二轮沿用第一轮选中的稀疏历史，同时从自己的滑窗读取更新后的近邻。比较深度循环与长上下文稀疏注意力时，除了记每层读多少个 token，还要记这些 token 的 KV 来自哪一轮。[Inkling 的缓存实现](https://vllm.ai/blog/2026-11-20-inkling2-mini) · [GLM-5.4 架构说明](https://z.ai/blog/glm-5.4?lang=en)
+
+组会中的轮数实测使用 Thinking Machines 同一个可变轮数研究检查点。在 GraphWalks BFS 的 1M 档，1、3、5 轮分别得到 5.7%、52.1%、57.8%。vLLM 另在单 GB200、TP1、4K 上下文、batch 1 测得 1、3 轮的单步前向时延为 1.51 和 3.85 毫秒。[研究模型卡 §5](https://huggingface.co/thinkingmachines/TML-d24-varloop-research#5-evaluations) · [vLLM 实测](https://vllm.ai/blog/2026-11-20-inkling2-mini#variable-loop-research-checkpoint) · [公众号延伸阅读](https://mp.weixin.qq.com/s/dRDwXf_awho-CKH4EHkvtQ)
