@@ -9,7 +9,7 @@ Full 表示遍历整个因果前缀。GQA、MLA 描述每个位置怎样存 KV�
 | 型号与发布日期 | 一个远处的 token 怎样被读到 | 整网结构与已披露范围 | 一手来源 |
 | --- | --- | --- | --- |
 | **Qwen4-Max** · 11 月 16 日 | **3 层 Gated DeltaNet（GDN）配 1 层 Qwen Sparse Attention（QSA）**。GDN 把历史写入固定大小的状态。QSA 的轻量索引器挑选原文微块，再读取块内逐位置 KV。远处 token 能在 QSA 层被单独加权。 | 2.4T 主干、每 token 激活 71B。另有 328B N-gram embedding 参数，用于第 2 层，残差有 4 条门控分支。原生视觉、1M 上下文。发布文给出了混合比例，主干总层数、Max 的块长和 top-k 尚待逐层配置确认。 | [Qwen 架构发布文](https://qwen.ai/blog?id=qwen4-max) · [阿里发布公告](https://www.alibabagroup.com/en-US/document-2060139246777270272) · [QSA 设计](https://arxiv.org/html/2608.30320) · [Qwen API 版本记录](https://docs.qwencloud.com/changelog/models) |
-| **GLM-5.4** · 11 月 23 日 | **中间 28 层共享权重，执行两轮**。第二轮沿用第一轮的稀疏索引和选中的 KV，同时计算本轮滑窗内的新 KV。同一位置可同时贡献第一轮表示和本轮局部表示。 | 750B 量级、1M 上下文。每轮有独立的逐 token 更新门控。共享段共执行 56 次层计算，比单遍多 28 次。公开材料给出了循环段长度，整网独立层数、窗口宽度和 top-k 仍待确认。 | [Z.ai 架构发布文](https://z.ai/blog/glm-5.4?lang=en) · [官方文档 · The Loop Architecture](https://docs.z.ai/guides/llm/glm-5.4) · [跨轮 KV 笔记](notes/GLM-5.4.md) |
+| **GLM-5.4** · 11 月 23 日 | **L27–54 的 28 层共享权重，执行两轮**。首轮在循环段选出的 top-2,048 位置及相应 KV 可供第二轮复用。第二轮还读取本轮 128-token 滑窗里的新 KV。两路进入同一次 softmax，同一个近邻位置可贡献两轮表示。 | 750B 量级、1M 上下文。官方图标出前 26 层、中间 28 层、后 24 层。由此可得 78 个独立层，一次前向执行 **26 + 28 × 2 + 24 = 106** 次层计算。两轮各有自己的逐 token 更新门控。 | [Z.ai 架构发布文](https://z.ai/blog/glm-5.4?lang=en) · [官方文档](https://docs.z.ai/guides/llm/glm-5.4) · [官方架构原图](https://cdn.bigmodel.cn/markdown/feishu-fbd39b457f-2.jpg) · [跨轮 KV 笔记](notes/GLM-5.4.md) |
 
 其余模型按远程读取方式查阅。可从 [MiMo 的窗口与 Full 层](#window-and-full)、[Kimi、Step、MiniMax 等的原文稀疏层](#sparse-original)、[DeepSeek 各版的 KV 粒度](#deepseek-kv) 或 [其他厂商的架构披露](#disclosure) 进入。
 
