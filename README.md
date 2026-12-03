@@ -4,6 +4,8 @@
 
 [社区模型架构对照](MODEL_ARCHITECTURES.md) 按检查点列出 attention 层序、窗口、主层数和 FFN。本文的文献从 KSA v2 的相关工作出发，按缓存与读出机制选取代表作。逐篇笔记沿用「值得记住的」「对我有什么用」两个问题。[KSA v2 §4](https://arxiv.org/html/2610.18654v3#S4) · [笔记模板](notes/template.md)
 
+实验室分享长版共 47 页。第 2–6 页从 Full 的两笔开销讲到 KV 宽度和序列长度，第 7–15 页用位置相位、KSA 纯层消融、混合模型的逐层干预和 SWAX 的窗口外推说明远程信息如何丢失或保留。第 16–25 页比较 oracle 与真实索引器，并对照混合模型和跨层复用。第 26–35 页用 Louapre 的追链、随机事实和变轮数实验串起 Inkling 2 Mini 与 GLM-5.4。第 36–37 页落到一组可验证的取证实验和评价问题。前 37 页按备注讲约 51 分钟，其中 9 页标有「可选展开」，略过后约 40 分钟。另有 10 页备查，含原始图源与 Loop 文章引用的七篇论文。[下载可编辑长版 PPT](talks/long-context-attention-seminar-extended.pptx) · [预览长版 PDF](talks/long-context-attention-seminar-extended.pdf)
+
 这场 30 分钟分享有 23 页主讲、12 页备查，演讲者备注内有逐页时间和讲稿。前 3 分 05 秒从 32K 到 1M 核算 Full 的缓存与计算。接下来 8 分 25 秒讨论滑窗、固定状态与序列压缩，用相位实验和混合线性实验分析它们的局限。再用 8 分 10 秒从 oracle top-k 走到学习式索引、真实混合层和跨层复用。最后 10 分 20 秒看 DeepSeek-V4.1-Flash、Qwen4-Max 和 Loop Transformer，以 GLM-5.4 的跨轮读取为重点。[下载 PPT](talks/long-context-attention-2026-12-03.pptx) · [预览 PDF](talks/long-context-attention-2026-12-03.pdf)
 
 三组可复查的对照依次在主讲第 7、9、10 页。固定压缩窗口而改变步长，可以检验位置效应。给 Gated DeltaNet 加入少量 Full 层，可以单独观察召回随层比变化。冻结 C-KSA + Full 骨干并用 Full 的分数选择远程块，可以测量理想选路时的质量。可部署索引的缓存和吞吐在第 13 页单列。KVSeal 与 One-Loop Inference 作为延伸阅读放在第 32 页。[位置相位图 3](https://arxiv.org/pdf/2609.36322#page=5) · [混合线性图 2 与附录表 7](https://arxiv.org/pdf/2507.06457v2#page=7) · [KSA v2 第 21 页图 12、表 10](https://arxiv.org/pdf/2610.18654v3#page=21)
