@@ -4,6 +4,8 @@
 
 [社区模型架构对照](MODEL_ARCHITECTURES.md) 按检查点列出 attention 层序、窗口、主层数和 FFN。本文的文献从 KSA v2 的相关工作出发，按缓存与读出机制选取代表作。逐篇笔记沿用「值得记住的」「对我有什么用」两个问题。[KSA v2 §4](https://arxiv.org/html/2610.18654v3#S4) · [笔记模板](notes/template.md)
 
+实验室分享约 20 分钟，逐页讲稿见 PowerPoint 的演讲者备注。[下载组会 PPT](talks/long-context-attention-2026-12-03.pptx)
+
 ## 起点 · 全因果 MHA
 
 原始 Transformer 为每个头分别学习 Q、K、V 投影。在自回归解码器的 **Full MHA** 中，每个历史位置有自己的 KV，每个 query 头都在整个因果前缀上计算 softmax。下文所说的「精准查询某个位置」指**主注意力能单独给该原始位置分配权重**。它描述读取粒度，检索是否成功还取决于表示质量，以及稀疏方法是否选中了目标。[Attention Is All You Need，§3.2](https://arxiv.org/abs/1706.03762) · [MHA 笔记](notes/MHA.md)
