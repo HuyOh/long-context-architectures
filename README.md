@@ -1,12 +1,12 @@
 # 长上下文语言模型的 Attention
 
-假设第 137 个 token 是一个人名。到了第 10 万个位置，当前层还能单独给第 137 个位置打分吗？沿这个问题，可以从 MHA 读出两条优化路线。一条**压缩推理解码要保存的历史**，另一条**保留逐位置历史，为每个 query 稀疏地读取原文**。同一个模型可以在一层里组合两种方法，也可以让不同的层承担不同工作。
+一个 Agent 在很多轮工具调用后，能否找回第一份日志里第 137 个 token？Full Attention 为每个位置保留 KV，常驻缓存随长度线性增长。因果 prefill 需要计算约 $T^2/2$ 对交互，decode 的每个 query 还要遍历历史。沿着这两笔开销，本综述从**压窄每个位置的 KV** 出发，讨论**减少参与计算的历史位置**，以及如何在混合网络中保留直接查询远程原文的机会。
 
 [社区模型架构对照](MODEL_ARCHITECTURES.md) 按检查点列出 attention 层序、窗口、主层数和 FFN。本文的文献从 KSA v2 的相关工作出发，按缓存与读出机制选取代表作。逐篇笔记沿用「值得记住的」「对我有什么用」两个问题。[KSA v2 §4](https://arxiv.org/html/2610.18654v3#S4) · [笔记模板](notes/template.md)
 
-这是一场 30 分钟的实验室分享。开头从 MHA 追踪文档中的一条远程线索，用 8 分 30 秒区分常驻 KV、单步读取和混合层。接下来 18 分 30 秒读近期研究，依次看 KSA v2 的系统实测、*Periodic Weak Spots* 的位置相位实验（7 分 30 秒）、Loop Transformer 的跨轮检索与实测（6 分 30 秒），以及两篇 11 月底的新预印本。最后 3 分钟把这些观察转成可验证的研究问题。共 24 页主讲、6 页备查，PowerPoint 演讲者备注含逐页时间和讲稿。[下载 PPT](talks/long-context-attention-2026-12-03.pptx) · [预览 PDF](talks/long-context-attention-2026-12-03.pdf) · [位置相位论文第 5 页](https://arxiv.org/pdf/2609.36322#page=5)
+这场 30 分钟分享有 23 页主讲、12 页备查，演讲者备注内有逐页时间和讲稿。前 3 分 05 秒从 32K 到 1M 核算 Full 的缓存与计算。接下来 8 分 25 秒讨论滑窗、固定状态与序列压缩，用相位实验和混合线性实验分析它们的局限。再用 8 分 10 秒从 oracle top-k 走到学习式索引、真实混合层和跨层复用。最后 10 分 20 秒看 DeepSeek-V4.1-Flash、Qwen4-Max 和 Loop Transformer，以 GLM-5.4 的跨轮读取为重点。[下载 PPT](talks/long-context-attention-2026-12-03.pptx) · [预览 PDF](talks/long-context-attention-2026-12-03.pdf)
 
-第 22 页并读两项工作。KVSeal 对常驻 KV 做无损编码，One-Loop 从早期隐藏状态预测后续循环的状态。两篇论文分别报告常驻压缩比和 GPU 前向加速比，图中注明了测量对象。[KVSeal](https://arxiv.org/abs/2611.40469) · [Towards One-Loop Inference，12 月 1 日修订](https://arxiv.org/abs/2611.37142v2)
+三组可复查的对照依次在主讲第 7、9、10 页。固定压缩窗口而改变步长，可以检验位置效应。给 Gated DeltaNet 加入少量 Full 层，可以单独观察召回随层比变化。冻结 C-KSA + Full 骨干并用 Full 的分数选择远程块，可以测量理想选路时的质量。可部署索引的缓存和吞吐在第 13 页单列。KVSeal 与 One-Loop Inference 作为延伸阅读放在第 32 页。[位置相位图 3](https://arxiv.org/pdf/2609.36322#page=5) · [混合线性图 2 与附录表 7](https://arxiv.org/pdf/2507.06457v2#page=7) · [KSA v2 第 21 页图 12、表 10](https://arxiv.org/pdf/2610.18654v3#page=21)
 
 ## 起点 · 全因果 MHA
 
@@ -39,7 +39,11 @@
 
 固定头数与维度，令 $T$ 为历史长度。滑窗层最多保留 $W$ 个原文位置。递推层的状态大小与 $T$ 无关。按固定倍率 $r$ 汇聚序列的方法仍要保留约 $T/r$ 个远程条目，另计局部窗口和边界。跨位置汇聚既改变缓存增长的斜率，也改变未来 query 能读到的最小单位。[Linear Attention](https://proceedings.mlr.press/v119/katharopoulos20a.html) · [Mistral 7B](https://arxiv.org/abs/2310.06825) · [KSA v2 缓存分析](https://arxiv.org/html/2610.18654v3) · [DeepSeek-V4](https://arxiv.org/html/2606.19348)
 
+**压缩会怎样影响召回？** 在固定头数与状态维度时，递归层每步的历史工作和状态开销可有界，但整段 prefill 要处理 $T$ 个 token。固定宽度 $W$ 的滑窗对应 $O(W)$ 的单步和 $O(TW)$ 的 prefill。每 $r$ 个位置合一则仍有约 $T/r$ 个历史条目。Wang 等的 1.3B 召回试验中，GatedDeltaNet 得分随纯线性、6∶1、3∶1 分别为 0.356、0.425、0.436。该研究的上下文为 4,096。另一项受控工作发现压缩步长会产生与源位置相关的稳定弱点。两种实验分别照见平均召回和最差位置。[混合线性原表](https://arxiv.org/pdf/2507.06457v2#page=15) · [位置相位对照](https://arxiv.org/pdf/2609.36322#page=5)
+
 ## 方向二 · 保留逐位置 KV，稀疏读取原文
+
+KSA v2 冻结 1.9B 的 C-KSA + Full 骨干后，在相同的 128K RULER 设置中比较 Full、token oracle 和 4-token 块 oracle，得分分别为 **66.31、66.67、66.24**。远程预算 4,096（含 8 个 sink），局部另保留 1,024，约占全部位置的 3.9%。Oracle 计算 Full 分数后再选，回答理想选路的质量问题。实际学习式检索的推理吞吐另有单卡实测。[冻结骨干对照](https://arxiv.org/pdf/2610.18654v3#page=21) · [系统实测](https://arxiv.org/pdf/2610.18654v3#page=19)
 
 稀疏层为今后的 query 保留远处原文位置的可寻址表示。对某一次 query，只有进入候选并最终选中的原文 token 才在远程主注意力中分别获得权重。块级索引可以更省，当块内只有一个 token 有用时，读入整块也会占用预算。[DSA](https://arxiv.org/html/2512.02556) · [QSA](https://arxiv.org/html/2608.30320) · [S-KSA](https://arxiv.org/html/2610.18654v3)
 
@@ -61,7 +65,17 @@
 | 递推状态或 Summary | 稀疏读取被选中的远处原文 | Qwen3.8-Flash-Next 在续训时把 GDN + Full 里的 Full 换成 QSA。KSA v2 将 Hybrid KSA 的 3 KSA + 1 Full 改为 3 C-KSA + 1 S-KSA。[Qwen3.8-Next](https://arxiv.org/html/2608.30320) · [KSA v2](https://arxiv.org/html/2610.18654v3) |
 | 轻度压缩 + 稀疏选压缩条目 | 高倍率压缩，遍历远程压缩条目 | DeepSeek-V4 在主干交错安排 CSA 与 HCA，两者都另有近期原文窗口。这种 hybrid 的远程主 KV 在两类层中都经过序列压缩。[DeepSeek-V4](https://arxiv.org/html/2606.19348) |
 
-同一块历史在不同层有独立的缓存。计算整网开销时，把各层的「历史条目数 × 每条字节数」相加，再计入递推状态和辅助索引。即使只有四分之一的层保留 Full 或逐位置稀疏候选，这部分缓存仍会随上下文增长。模型采用哪种 FFN（Dense 或 MoE）可以单独查。[模型层序与检查点对照](MODEL_ARCHITECTURES.md) · [KSA v2 的缓存分析](https://arxiv.org/html/2610.18654v3)
+若各层独立生成 KV，同一块历史在各层有独立的缓存。计算整网开销时，把各层的「历史条目数 × 每条字节数」相加，再计入递推状态和辅助索引。即使只有四分之一的层保留 Full 或逐位置稀疏候选，这部分缓存仍会随上下文增长。模型采用哪种 FFN（Dense 或 MoE）可以单独查。[模型层序与检查点对照](MODEL_ARCHITECTURES.md) · [KSA v2 的缓存分析](https://arxiv.org/html/2610.18654v3)
+
+### 跨层共享索引或 KV
+
+| 设计 | 跨层传递什么 | 后续层的读取 |
+| --- | --- | --- |
+| IndexCache | 最近运行索引器的层所选的 top-k 地址 | 下游共享层沿用地址，读取本层的 KV。[论文](https://arxiv.org/abs/2603.12201) |
+| YOCO | self-decoder 产生的一份全局 KV | cross-decoder 的各层用自己的 query 访问同一份前缀。[论文 §2](https://arxiv.org/html/2405.05254v2#S2) |
+| HySparse | 组首 Full 层产生的选中索引和全局 KV | 同组后续稀疏层共用远程选择和 KV，局部 SWA 的 KV 由各层自己维护。[原文图 1](https://arxiv.org/pdf/2602.03560#page=4) |
+
+DeepSeek-V4.1-Flash 的 CSA2 把主 KV、索引 K 和 top-k 的生成与复用写成三种明确的模式。Full 模式构建并选择，Reindex 使用既有缓存重新选，Reuse 直接沿用选中的地址。三者的主路都读稀疏远程位置和局部窗。[DeepSeek-V4.1 原文图 4](https://arxiv.org/pdf/2609.19969#page=10)
 
 ## 专题 · Loop Transformer 与深度循环
 
