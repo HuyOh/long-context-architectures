@@ -4,7 +4,9 @@
 
 [社区模型架构对照](MODEL_ARCHITECTURES.md) 按检查点列出 attention 层序、窗口、主层数和 FFN。本文的文献从 KSA v2 的相关工作出发，按缓存与读出机制选取代表作。逐篇笔记沿用「值得记住的」「对我有什么用」两个问题。[KSA v2 §4](https://arxiv.org/html/2610.18654v3#S4) · [笔记模板](notes/template.md)
 
-实验室分享共 30 分钟，含 23 页主讲和 4 页备查。第 11–15 页用 6 分 30 秒讲 Loop Transformer 的层序、跨轮 KV 和可变轮数实测。第 16–20 页用 7 分 30 秒精读 *Periodic Weak Spots*。两道完整算例放在备查页，逐页时间与讲稿见 PowerPoint 演讲者备注。[下载图文版 PPT](talks/long-context-attention-2026-12-03.pptx) · [预览 PDF](talks/long-context-attention-2026-12-03.pdf) · [位置相位论文第 5 页](https://arxiv.org/pdf/2609.36322#page=5)
+这是一场 30 分钟的实验室分享。开头从 MHA 追踪文档中的一条远程线索，用 8 分 30 秒区分常驻 KV、单步读取和混合层。接下来 18 分 30 秒读近期研究，依次看 KSA v2 的系统实测、*Periodic Weak Spots* 的位置相位实验（7 分 30 秒）、Loop Transformer 的跨轮检索与实测（6 分 30 秒），以及两篇 11 月底的新预印本。最后 3 分钟把这些观察转成可验证的研究问题。共 24 页主讲、6 页备查，PowerPoint 演讲者备注含逐页时间和讲稿。[下载 PPT](talks/long-context-attention-2026-12-03.pptx) · [预览 PDF](talks/long-context-attention-2026-12-03.pdf) · [位置相位论文第 5 页](https://arxiv.org/pdf/2609.36322#page=5)
+
+第 22 页并读两项工作。KVSeal 对常驻 KV 做无损编码，One-Loop 从早期隐藏状态预测后续循环的状态。两篇论文分别报告常驻压缩比和 GPU 前向加速比，图中注明了测量对象。[KVSeal](https://arxiv.org/abs/2611.40469) · [Towards One-Loop Inference，12 月 1 日修订](https://arxiv.org/abs/2611.37142v2)
 
 ## 起点 · 全因果 MHA
 
