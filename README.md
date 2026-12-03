@@ -4,7 +4,7 @@
 
 [社区模型架构对照](MODEL_ARCHITECTURES.md) 按检查点列出 attention 层序、窗口、主层数和 FFN。本文的文献从 KSA v2 的相关工作出发，按缓存与读出机制选取代表作。逐篇笔记沿用「值得记住的」「对我有什么用」两个问题。[KSA v2 §4](https://arxiv.org/html/2610.18654v3#S4) · [笔记模板](notes/template.md)
 
-实验室分享按 30 分钟安排，含 17 页主讲、2 页备查。10 页主讲配有论文、开发团队或 Sebastian Raschka 的原图。各页给出图源链接，PowerPoint 的演讲者备注含读图顺序、讲稿和用时。[下载图文版 PPT](talks/long-context-attention-2026-12-03.pptx) · [预览 PDF](talks/long-context-attention-2026-12-03.pdf)
+实验室分享按 30 分钟安排，含 21 页主讲、2 页备查。第 14–18 页用 7 分 30 秒精读 *Periodic Weak Spots*，从 FP8 补全案例讲到 DeepSeek 的 128K 检索，再看不同压缩步长的受控实验与逐层干预。13 页主讲配有原图，PowerPoint 演讲者备注给出读图顺序和逐页时间。[下载图文版 PPT](talks/long-context-attention-2026-12-03.pptx) · [预览 PDF](talks/long-context-attention-2026-12-03.pdf) · [论文第 5 页图 3](https://arxiv.org/pdf/2609.36322#page=5)
 
 ## 起点 · 全因果 MHA
 
