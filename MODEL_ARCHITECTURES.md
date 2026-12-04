@@ -1,6 +1,6 @@
 # 社区长上下文模型的 Attention 层序
 
-[论文索引](README.md) · [全前缀](#full-prefix) · [高效层 + Full](#window-and-full) · [原文稀疏](#sparse-original) · [DeepSeek V4 系列](#deepseek-kv) · [披露有限的型号](#disclosure)
+[综述与论文索引](README.md) · [全前缀](#full-prefix) · [高效层 + Full](#window-and-full) · [原文稀疏](#sparse-original) · [DeepSeek V4 系列](#deepseek-kv) · [披露有限的型号](#disclosure)
 
 截至 2026-12-03。主干层数含首尾特殊层，MTP 另计。`W` 为滑窗长度（token），「—」表示未披露。
 
@@ -81,7 +81,7 @@
 | [DeepSeek-V4-Pro-0813](https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro-0813/blob/72e1d3230f6c080a530b0a1d46f8eb4602340597/README.md) | `HCA + (HCA + CSA) * 30` | [30 CSA + 31 HCA = 61](https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro-0813/blob/72e1d3230f6c080a530b0a1d46f8eb4602340597/config.json) | CSA r=4，选 1,024 条<br>HCA r=128，读全部 |
 | [DeepSeek-V4.1-Flash-1017](https://arxiv.org/html/2609.19969) | 编码 `SWA * 2 + CSA2 * 18`<br>解码 `CSA2 * 20` | [20 编码 + 20 解码](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017/blob/08c8657f02291e11b6f6b63e0e16014f8e748518/config.json) | CSA2 每层选 512 条<br>编码 r=2，解码 r=1 |
 
-本表各型号均用 W=128。初版 V4 的 `r=0` 只启用 SWA，V4-Flash 配置末尾的 `0` 属于 MTP。V4.1 解码段的 `r=1` 为每个原文位置保留一条远程 KV。[数组与源码对照](notes/DeepSeek-V4.md)
+本表各型号均用 W=128。初版 V4 的 `r=0` 只启用 SWA，V4-Flash 配置末尾的 `0` 属于 MTP。V4.1 解码段的 `r=1` 为每个原文位置保留一条远程 KV。[V4-Flash 配置](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash/blob/60d8d70770c6776ff598c94bb586a859a38244f1/config.json) · [MTP 实现](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash/blob/60d8d70770c6776ff598c94bb586a859a38244f1/inference/model.py#L783-L793)
 
 <a id="disclosure"></a>
 
@@ -103,7 +103,7 @@
 | 模型 | 参数、模块或配置口径 |
 | --- | --- |
 | Qwen4-Max | 2.4T 主干，激活 71B，1M。第 2 层另有 328B N-gram embedding。原生视觉，4 条门控残差分支。11 月 16 日发布。QSA 块长与 top-k 未披露。 [阿里发布公告](https://www.alibabagroup.com/en-US/document-2060139246777270272) · [QSA 设计](https://arxiv.org/html/2608.30320) · [Qwen API 版本记录](https://docs.qwencloud.com/changelog/models) |
-| GLM-5.4 | 约 750B，1M。L27–54 共享权重，两轮分别做逐 token 门控。次轮两路 KV 共用 softmax。11 月 23 日发布。 [官方文档](https://docs.z.ai/guides/llm/glm-5.4) · [跨轮 KV 笔记](notes/GLM-5.4.md) |
+| GLM-5.4 | 约 750B，1M。L27–54 共享权重，两轮分别做逐 token 门控。次轮两路 KV 共用 softmax。11 月 23 日发布。 [官方文档](https://docs.z.ai/guides/llm/glm-5.4) · [官方架构说明](https://z.ai/blog/glm-5.4?lang=en) |
 | Qwen3-4B | Dense FFN。 |
 | Qwen3-30B-A3B | MoE 每层 128 个专家选 8 个。 |
 | MiniMax-M2.5 | 256 个专家选 8 个，MTP 3 个模块，FP8。 |
@@ -121,7 +121,7 @@
 | MiMo-V2-Flash | 309B，激活 15B。首层 Dense，后续 MoE。SWA 为 64 Q / 8 KV，Full 为 64 Q / 4 KV。MTP 另用 SWA 和 Dense FFN。 |
 | MiMo-V2.6-Flash-MOPD / Pro-MOPD | 多模态 MoE。Flash 为 309B、激活 15B，Pro 为 1.02T、激活 42B。Pro 的 Full 层号为 1、8、16、24、32、40、48、56、63、70。 |
 | Gemma 4 31B IT | 31B Dense，层序见 `text_config.layer_types`。 |
-| Inkling 2 Mini | 24 个独立层，执行 `6 + 12 * 3 + 6 = 48` 次。 [循环层笔记](notes/Inkling-2-Mini.md) |
+| Inkling 2 Mini | 24 个独立层，执行 `6 + 12 * 3 + 6 = 48` 次。 [模型发布说明](https://thinkingmachines.ai/news/inkling-2-mini/) |
 | Nemotron 3.5 Super VL | 120B，激活 12B，1M。MoE 单列为子层。MTP 另有 1 个 attention 和 1 个 MoE 子层。 [Nemotron 4 Super](https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Open-Models-Advance-Frontier-for-Enterprises-and-Industries/) 于 12 月 1 日预告，计划在 2027 年初提供。 |
 | Qwen3.8-Flash-Next | 预训练为 Full，续训在同一层位启用 QSA。配置仍写 `full_attention`。MoE，含 N-gram embedding 和 MTP。 |
 | Kimi K3.1 Pro | 1M。沿用 K3 的 24 个全局层位。`full_attn_layers` 与 `dsa_layers` 的层号相同，含第 92、93 层。 |
