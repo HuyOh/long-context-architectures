@@ -24,6 +24,9 @@
 **[Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention](https://proceedings.mlr.press/v119/katharopoulos20a.html)**\
 [Linear Attention](notes/Linear-Attention.md) · 把历史键值累加进固定大小的状态，单步解码成本与历史长度无关，整段 prefill 仍随长度线性增长。
 
+**[Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality](https://arxiv.org/abs/2405.21060)**\
+[Mamba-2](notes/Mamba-2.md) · 每个头用一个随输入变化的标量衰减旧状态，再写入当前键值。
+
 **[Gated Delta Networks: Improving Mamba2 with Delta Rule](https://arxiv.org/abs/2412.06464)**\
 [Gated DeltaNet（GDN）](notes/Gated-DeltaNet.md) · 遗忘门衰减旧记忆，delta 更新只写入当前键对应值的预测误差，有限状态可以改写已有的键值关联。
 
@@ -61,6 +64,9 @@
 **[On the Design of Qwen3.8-Next Architecture: Evaluation, Efficiency, and Training Stability](https://arxiv.org/abs/2608.30320)**\
 [QSA](notes/QSA.md) · 每个微块只需一个索引分数。入选后展开整块，块内每个 token 仍有独立的注意力权重。
 
+**[Latent Sparse Attention: Towards Subquadratic Ultra-Long Context Attention](https://arxiv.org/abs/2610.42147)**\
+[LSA 与 Oracle 消融](notes/Latent-Sparse-Attention.md) · 层次索引按簇筛选远端 key。附录 A 的 Figure 8 单独检验真实 TopK 在各类 RULER 任务上能保留多少质量。
+
 **[Kwai Summary Attention V2 Technical Report](https://arxiv.org/abs/2610.18654)**\
 [C-KSA](notes/C-KSA.md) + [S-KSA](notes/S-KSA.md) · C 层合并远程摘要，S 层选块后回读原文。冻结骨干的 128K RULER 上，用 Full 分数选 4-token 块得 66.24，Full 得 66.31。
 
@@ -81,7 +87,7 @@ SWA + Full · 512-token 窗口覆盖近邻，每三层滑窗配一层 Full，加
 ## 跨层复用索引或 KV
 
 **[IndexCache: Accelerating Sparse Attention via Cross-Layer Index Reuse](https://arxiv.org/abs/2603.12201)**\
-top-k 索引复用 · 后续层沿用上一索引层选中的位置，再读本层的 KV，可以单独省去重复选路。
+[IndexCache 论文笔记](notes/IndexCache.md) · 后续层沿用上一索引层选中的位置，再读本层的 KV，可以单独省去重复选路。
 
 **[You Only Cache Once: Decoder-Decoder Architectures for Language Models](https://arxiv.org/abs/2405.05254)**\
 YOCO，共享全局 KV · 后半段各层用自己的 query 读取同一份全局前缀 KV，全局历史只需缓存一次。
@@ -134,6 +140,15 @@ CSA2 · Reindex 层复用 KV 后重新选位置，Reuse 层连入选位置也沿
 
 **[GLM-5.4: Toward Generalized Coding with Our First Loop Transformer](https://z.ai/blog/glm-5.4?lang=en)**\
 [跨轮复用稀疏 KV](notes/GLM-5.4.md) · 次轮沿用首轮选中的远程 KV，另读自己的局部窗。首轮漏选的窗外位置，在该层次轮没有直接读取路径。
+
+## 架构图解与模型图鉴
+
+Sebastian Raschka 的三篇图解和一个模型图鉴，可以按下面的线索查阅。
+
+- **按注意力机制找图**。对照 MHA、GQA、MLA 的 KV 表示，以及滑窗、稀疏和混合注意力的读取方式。图 19 把因果全注意力、滑窗和 DSA 的 mask 放在一起，便于比较同一个 query 能看到哪些位置。[A Visual Guide to Attention Variants in Modern LLMs](https://magazine.sebastianraschka.com/p/visual-attention-variants)
+- **横向比较模型**。从 DeepSeek-V3/R1 等模型的整网结构入手，看注意力模块如何与 MoE 等组件组合。[The Big LLM Architecture Comparison](https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison)
+- **追踪长上下文设计**。对照 Gemma 4 的跨层 KV 共享、Laguna XS.2 的逐层注意力预算，以及 DeepSeek-V4 的压缩注意力。[Recent Developments in LLM Architectures: KV Sharing, mHC, and Compressed Attention](https://magazine.sebastianraschka.com/p/recent-developments-in-llm-architectures)
+- **按模型名称查结构图**。已知模型名时，直接进入相应的可视化模型卡，查看整网结构和组件标注。[LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/)
 
 ## 组会资料
 
