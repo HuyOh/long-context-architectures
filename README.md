@@ -1,6 +1,8 @@
 # 长上下文 Attention 论文索引
 
-[模型架构对照](MODEL_ARCHITECTURES.md) · [组会资料](#组会资料)
+长上下文模型怎样存储历史，又怎样在生成时找回相关 token？这份索引按 KV 压缩、稀疏读取和跨层复用等机制整理论文与实验，并收录 Loop Transformer 在共享参数下增加计算深度的研究。
+
+[模型架构对照](MODEL_ARCHITECTURES.md) · [演讲资料](#演讲资料)
 
 ## Full Attention 与 KV 宽度
 
@@ -68,7 +70,7 @@
 [LSA 与 Oracle 消融](notes/Latent-Sparse-Attention.md) · 层次索引按簇筛选远端 key。附录 A 的 Figure 8 单独检验真实 TopK 在各类 RULER 任务上能保留多少质量。
 
 **[Kwai Summary Attention V2 Technical Report](https://arxiv.org/abs/2610.18654)**\
-[C-KSA](notes/C-KSA.md) + [S-KSA](notes/S-KSA.md) · C 层合并远程摘要，S 层选块后回读原文。冻结骨干的 128K RULER 上，用 Full 分数选 4-token 块得 66.24，Full 得 66.31。
+[C-KSA](notes/C-KSA.md) + [S-KSA](notes/S-KSA.md) · C-KSA 层合并远程摘要，S-KSA 层选块后回读原文。冻结骨干的 128K RULER 上，用 Full 分数选 4-token 块得 66.24，Full 得 66.31。
 
 **[Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention](https://aclanthology.org/2025.acl-long.1126/)**\
 [NSA](notes/NSA.md) · 压缩分支既传递摘要内容，也用自己的注意力分数挑选值得回读的原文块。
@@ -150,6 +152,8 @@ Sebastian Raschka 的三篇图解和一个模型图鉴，可以按下面的线�
 - **追踪长上下文设计**。对照 Gemma 4 的跨层 KV 共享、Laguna XS.2 的逐层注意力预算，以及 DeepSeek-V4 的压缩注意力。[Recent Developments in LLM Architectures: KV Sharing, mHC, and Compressed Attention](https://magazine.sebastianraschka.com/p/recent-developments-in-llm-architectures)
 - **按模型名称查结构图**。已知模型名时，直接进入相应的可视化模型卡，查看整网结构和组件标注。[LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/)
 
-## 组会资料
+## 演讲资料
 
-组会分享后续统一在这份 PowerPoint 中修改。[PPTX 编辑稿](talks/long-context-attention-seminar-extended.pptx) · [PDF 预览](talks/long-context-attention-seminar-extended.pdf) · [Loop Transformer 中文延伸阅读](https://mp.weixin.qq.com/s/dRDwXf_awho-CKH4EHkvtQ)
+《长上下文建模与 Loop Transformer》从全注意力的显存与计算开销出发，比较稀疏、高效和混合注意力，最后用追链和事实记忆实验讨论循环深度。
+
+[在线阅读幻灯片（PDF）](talks/long-context-attention-seminar-extended.pdf) · [可编辑幻灯片（PowerPoint）](talks/long-context-attention-seminar-extended.pptx) · [逐页讲稿](talks/long-context-attention-seminar-讲稿.md)
