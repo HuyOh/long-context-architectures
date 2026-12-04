@@ -4,15 +4,7 @@
 
 **[阅读幻灯片（PDF，43 页）](talks/Long-Context%20Modeling%20Efficient%20Architectures%20and%20Loop%20Transformer.pdf)**　·　[下载 PowerPoint](talks/Long-Context%20Modeling%20Efficient%20Architectures%20and%20Loop%20Transformer.pptx?raw=true)　·　[模型架构对照](MODEL_ARCHITECTURES.md)　·　[论文目录](#论文目录)
 
-```mermaid
-flowchart TD
-    A["长上下文中的历史读取"] --> B["全注意力<br/>每个 token 存得更少"]
-    A --> C["稀疏注意力<br/>每次只读入选的 token"]
-    A --> D["高效注意力<br/>用窗口、摘要或固定状态保存历史"]
-    B --> E["混合注意力<br/>高效层搭配全局或稀疏读取层"]
-    C --> E
-    D --> E
-```
+![长上下文注意力导览：全注意力压缩每个 token 的 KV，稀疏注意力只读入选 token，高效注意力用窗口、摘要或固定状态保存历史。混合注意力将高效层与全局或稀疏读取层组合。](assets/attention-overview.png)
 
 ## 论文目录
 
